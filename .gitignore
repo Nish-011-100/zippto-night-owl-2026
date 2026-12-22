@@ -1,0 +1,7 @@
+raw/
+*.gz
+*.parquet
+temp.py
+*.png
+__pycache__/
+results.txt

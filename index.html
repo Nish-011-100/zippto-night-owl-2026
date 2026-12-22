@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Zippto | Night Owl</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@0.83.0/build/stlite.css">
+<body style="margin:0"><div id="root">Loading Night Owl · Streamlit runs in your browser. The first visit may take a minute.</div>
+<script type="module">
+import {mount} from "https://cdn.jsdelivr.net/npm/@stlite/browser@0.83.0/build/stlite.js";
+const code=await (await fetch('app.py')).text(), data=await (await fetch('summary.csv')).text();
+mount({entrypoint:'app.py',files:{'app.py':code,'summary.csv':data}},document.getElementById('root'))
+</script></body></html>
+
