@@ -51,15 +51,15 @@ para('The experiment tested price, not whether nights should exist. Paid demand 
 page(2,'From 340,249 rows to 316,981 deliveries','DATA AUDIT')
 grid([['Step','Affected','Remaining'],['Normalize UTC and store city','Overlapping fixes','340,249'],['Remove repeated IDs','3,702','336,547'],['Exclude tests (870 delivered, 30 cancelled)','900','335,647'],['Exclude genuine cancellations','8,661','326,986'],['Move negative refund rows to parent orders','10,005','316,981'],['Restrict to launch onward','143,255 pre','173,726']],[305,128,90])
 head('Normalize before choosing a copy')
-para('102,224 raw timestamps ending in Z receive +05:30. Keep local app times unchanged. Reading all clocks as local would switch the day/night label on 17,710 raw rows. Use local dates for both the launch and Monday weeks. Night includes 00:00 and excludes 04:00.')
+para('102,224 raw timestamps ending in Z receive +05:30. Keep local app times unchanged. Reading all clocks as local would switch the day/night label on 17,710 raw rows. 10,423 raw dates change and 201 rows cross launch. Weeks start Monday. Night includes 00:00 and excludes 04:00.')
 para('Store ID resolves 102,359 raw spelling variants including BLR, Bangalore, Bombay, Gurgaon, Hyd and lowercase names. All rider cities agree. The 917 raw customer-city mismatches coincide in count with raw test flags. The 1,133 byte-equivalent field copies alone miss 2,569 duplicates. All 3,702 agree once city and time are standardized and source fields removed.')
 head('Preserve the original sale')
-para('Strip -R from refund IDs. All 10,005 unique negative rows match deliveries. Attach the positive refund amount to the original order for net GMV and refund rates. Keep gross baskets for AOV. No missing delivery times or arms. The 259,991 blank promo labels remain blank because numeric discounts are present.')
+para('Deduplicating 123 refund copies prevents INR 40,235.69 excess refunds. Strip -R from IDs. All 10,005 unique negative rows match deliveries. Attach the positive refund amount to the original order for net GMV and refund rates. Keep gross baskets for AOV. No missing delivery times or arms. The 259,991 blank promo labels remain blank because numeric discounts are present.')
 head('AI review log')
 para('AI drafted the joins, SQL and statistical tests. Its first experiment pass replaced customer keys with dashboard codes too early and returned zero buyers. SQL still counted 29,343 nights. Exporting a separate copy fixed the join. Assertions now reconcile both day and night totals, and the Streamlit night filter reproduced SQL margin and repeat.')
 page(3,'Fixed costs erase the night surplus','UNIT ECONOMICS')
 para('Per delivered order, INR. Revenue = 22% of (GMV minus discount) plus delivery fee. Contribution = revenue minus hourly rider cost, packaging and allocated store cost. Refunds reduce net GMV separately, following the supplied revenue formula.')
-f=pd.read_parquet('facts.parquet')
+f=pd.read_parquet('data/processed/facts.parquet')
 rows=[['City / band','Orders','GMV','Disc.','Fee','Rev.','Rider','Pack','Store','CM']]
 for k,g in list(f.groupby('band'))+list(f.groupby(['city','band'])):
  label=k if isinstance(k,str) else k[0]+' / '+k[1][0]
@@ -85,7 +85,7 @@ para('Include all 42,000 assigned customers, including zero orders. Control 20,9
 table(e.iloc[:10])
 head('How to read the effects')
 para('Free minus control over eight weeks. Outcomes are night only except pre, day and total. Conversion is at least one night purchase, with change in percentage points. Before fixed is night contribution per assigned user excluding store charges. Total includes both bands with store allocations.')
-para('Primary outcome: 15,754 / 21,098 versus 13,589 / 20,902 orders per assignment. Relative lift uses the log ratio with a 95% interval. Two-sided normal tests use independent user totals and delta-method errors for ratios, preserving repeat purchases within users. Secondary tests are exploratory without multiplicity correction.')
+para('Primary outcome: 15,754 / 21,098 versus 13,589 / 20,902 orders per assignment. Relative lift uses the log ratio with a 95% interval. Two-sided normal tests use independent user totals and delta-method errors for ratios, preserving repeat purchases within users. A second check shuffled user labels 9,999 times at fixed arm sizes (p=.0001). Secondary tests are exploratory and unadjusted.')
 head('Why the cost basis matters')
 para('Buyers and baskets are selected after assignment. Their averages describe the mix. More orders also absorb more shared overhead. Allocated CM intervals treat realized rates as fixed and ignore store spillovers. The before-fixed result isolates the price decision at unchanged staffing and remains clearly negative.')
 page(5,'The early advantage fades','PERSISTENCE   /   OUTLOOK')
@@ -96,12 +96,13 @@ para('The weekly gap shrank by 0.0119 orders per user (p<.001). Week eight alone
 head('Daytime demand is almost identical')
 para('Night buyers averaged 3.439 day orders versus 3.437 for everyone else. Their baseline volumes were 3.454 versus 3.399. These self-selected groups cannot identify causality. Random assignment gives +0.033 day orders per user, with a 95% interval of -0.026 to +0.091.')
 head('Four-week outlook under the current offer')
-para('Weekly nights: 3,946 / 3,766 / 3,791 / 3,560 / 3,538 / 3,637 / 3,567 / 3,538. Use the last four weeks to limit launch bias. Forecast 3,570 orders each for weeks starting Nov 23, Nov 30, Dec 7 and Dec 14, or 14,280 total. Recent low/high scenarios give 14,152 to 14,548. These are planning scenarios, not confidence limits. Refit after fee or coverage changes.')
-page(6,'Twelve answers with executable SQL','ANSWER TABLE   /   SQLITE')
+para('For Nov 23, Nov 30, Dec 7 and Dec 14, plan for 3,570 orders per week (14,280 total), the recent four-week average. A single week has an illustrative 95% prediction interval of 3,404 to 3,736 assuming independent normal weekly totals and stable demand. Four observations make this fragile.',10)
+para('In rolling one-week tests for weeks 5-8, mean absolute error was 55 orders using last week, 78 using two weeks and 89 using four. Carrying week eight forward gives 14,152 orders. Keep the smoother baseline for staffing because four short tests cannot validate a month ahead. Refit after any price change.',10)
+page(6,'Twelve answers with executable SQL','ANSWER TABLE   /   DUCKDB')
 answers=['Clean deliveries  |  316,981','Net GMV  |  1 Bengaluru 32,123,771.74     2 Mumbai 29,164,027.49     3 Gurugram 17,017,372.66     4 Hyderabad 16,815,852.52','Night share  |  16.89%','AOV  |  Night 475.08    Day 575.30','On time  |  Night 80.31%    Day 66.58%','CM per order  |  Night -21.52    Day 97.17','Lowest night CM  |  Hyderabad -52.14','Night repeat  |  85.72%','Refunds / GMV  |  Night 2.72%    Day 1.81%','Duplicates removed  |  3,702','UTC raw rows  |  102,224','Orders per assignment  |  Free 0.746706    Control 0.650129    Lift +14.85%']
 sql=open('answers.sql').read().splitlines()
 with open('answers.md','w') as out:
- print('| # | Answer (INR) | SQLite query |\n|---|---|---|',file=out)
+ print('| # | Answer (INR) | DuckDB query |\n|---|---|---|',file=out)
  for i,(ans,q) in enumerate(zip(answers,sql),1):
   print('|',i,'|',ans.replace('|','-'),'| `'+q+'` |',file=out)
   for l in simpleSplit(str(i).zfill(2)+'   '+ans,'Helvetica-Bold',9,530):
@@ -109,6 +110,8 @@ with open('answers.md','w') as out:
   for l in simpleSplit(q,'Courier',8,530):
    line(40,y,l,8,ink,'Courier');y-=11
   y-=11
-para('build.py materializes raw (before cleanup), delivered (all weeks), post (launch deliveries and any idle costs) and assigned. Orders is a 1/0 count and ontime means delivered minutes <= promised minutes.',9)
+para('DuckDB holds dq_metrics (raw counts), cleaned_delivered_orders (all weeks), post (launch and idle costs) and assigned. Orders is a 1/0 count and ontime means delivered minutes <= promised minutes.',9)
 assert y>24,y
 pdf.save()
+
+

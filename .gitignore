@@ -5,3 +5,8 @@ temp.py
 *.png
 __pycache__/
 results.txt
+
+*.zip
+data/processed/
+*.duckdb*
+*.log

@@ -1,40 +1,23 @@
-import pandas as pd, numpy as np, json, sqlite3
+import pandas as pd, numpy as np, duckdb
 from scipy.stats import norm,binomtest,chi2_contingency
-def read(n):return pd.read_csv('raw/'+n+'.csv')
-d=read('orders')
-s=read('stores').set_index('store_id')
-a=read('experiment_assignment').set_index('customer_id').experiment_group
-c=read('customers').set_index('customer_id')
-assert a.index.is_unique and c.index.is_unique and set(a.index)==set(c.index)
-k=json.load(open('raw/cost_sheet.json'))
-z=d.created_at.str.endswith('Z')
-t=pd.to_datetime(d.created_at.str.rstrip('Z'),format='mixed')
-d['local']=t+pd.to_timedelta(z*330,unit='m')
-print(len(d),z.sum(),((t.dt.hour<4)!=(d.local.dt.hour<4)).sum(),d.duplicated().sum())
-canonical=d.store_id.map(s.city)
-print((canonical!=d.city).sum(),(canonical!=d.customer_id.map(c.city)).sum(),(canonical!=d.rider_id.map(read('riders').set_index('rider_id').city)).sum())
-print(pd.crosstab(d.city,canonical))
-d.city=canonical
-print(d.drop(columns=['source_system','created_at']).duplicated().sum())
-db=sqlite3.connect(':memory:')
-pd.DataFrame(dict(id=d.order_id,utc=z)).to_sql('raw',db,index=False)
-d=d.drop_duplicates('order_id').query('not is_test')
-r=d.query("status=='REFUNDED'").set_index('order_id')
-r.index=r.index.str.removesuffix('-R')
-d=d.query("status=='DELIVERED'").copy()
-assert r.index.isin(d.order_id).all() and (r.gmv<0).all()
-d['refund']=-d.order_id.map(r.gmv).fillna(0)
+from src.verify_phase1 import verify
+db=duckdb.connect('data/processed/zippto.duckdb')
+verify(db)
+def read(n):return db.sql('FROM '+n).df()
+s=read('cleaned_stores').set_index('store_id')
+a=read('cleaned_experiment').set_index('customer_id').experiment_group
+c=read('cleaned_customers').set_index('customer_id')
+k=read('costs').iloc[0]
+d=read('cleaned_delivered_orders').rename(columns={'refund_amount':'refund','order_date_ist':'date','order_hour_ist':'hour'})
 d['arm']=d.customer_id.map(a)
-d['date']=d.local.dt.normalize()
 d['week']=(d.date-pd.Timestamp('2026-09-28')).dt.days//7+1
-d['hour']=d.local.dt.hour
-d['band']=np.where(d.hour<4,'Night','Day')
+d['band']=np.where(d.is_night,'Night','Day')
 d['ontime']=d.delivered_minutes<=d.promised_minutes
 d['revenue']=k['gross_margin_on_goods']*(d.gmv-d.discount)+d.delivery_fee
 d['rider']=d.hour.map(read('cost_rider_by_hour').set_index('hour').rider_cost_per_order)
 d['pack']=k['packaging_cost_per_order']
 print(d.week.value_counts(),d.isna().sum())
-p=d[d.week>0].copy()
+p=d[d.is_post_launch].copy()
 n=p[p.hour<4]
 print(n.store_id.map(s.night_enabled).value_counts(),n.groupby('arm').delivery_fee.describe())
 cost=k['night_store_cost_per_store_per_night_inr']
@@ -53,12 +36,14 @@ cols='city week band arm customer_id store_id orders gmv refund discount deliver
 f=pd.concat([p[cols],empty],ignore_index=True)
 f['cm']=f.revenue.fillna(0)-f.rider.fillna(0)-f.pack.fillna(0)-f.fixed
 assert np.isclose(f.fixed.sum(),cost*len(grid))
-f.to_sql('post',db,index=False)
-a.to_frame('arm').to_sql('assigned',db)
-db.execute('create index by_user on post(customer_id,band)')
-d[['order_id']].to_sql('delivered',db,index=False)
-for i,q in enumerate(open('answers.sql').read().strip().split(';'),1):
- if q.strip():print(i,pd.read_sql(q,db).to_string(index=False))
+db.execute("create or replace table post as select * from f")
+db.execute("create or replace view assigned as select customer_id, experiment_group arm from cleaned_experiment")
+queries=open('answers.sql').read().strip().splitlines()
+assert len(queries)==12
+for i,q in enumerate(queries,1):
+    result=db.sql(q).df()
+    result.to_csv(f'data/processed/q{i}.csv',index=False)
+    print(i,result.to_string(index=False))
 metrics='gmv discount delivery_fee revenue rider pack fixed cm'.split()
 for keys in [['band'],['city','band']]:
  g=f.groupby(keys)[['orders']+metrics].sum()
@@ -66,7 +51,7 @@ for keys in [['band'],['city','band']]:
 print(f.groupby('band').cm.sum())
 export=f.copy()
 export.customer_id=pd.factorize(f.customer_id)[0]
-export[cols+['cm']].to_parquet('facts.parquet',index=False,compression='zstd')
+export[cols+['cm']].to_parquet('data/processed/facts.parquet',index=False,compression='zstd')
 
 
 def users(df,col='orders'):
@@ -112,5 +97,6 @@ res=pd.DataFrame(rows,columns='metric control free delta low high p'.split())
 print(res.to_string(index=False))
 res.to_csv('effects.csv',index=False)
 print(y.groupby('week').size(),y.groupby('week').size().std())
+
 
 

@@ -4,22 +4,34 @@
 
 End the general waiver. Night contribution was INR -21.52 per delivery. The randomized offer increased orders per assigned user by 14.85% but cut contribution even before shared staffing charges.
 
+## Audit trail
+
+[Input profile](docs/data_profile.md) · [Cleaning SQL](sql/01_cleaning.sql) · [Row counts](docs/dq_audit.csv) · [AI judgment](docs/ai_audit_log.md) · [Experiment estimates](effects.csv)
+
+The first five audit rows flag overlapping issues and retain every observation. The next rows form a sequential count reconciliation. Refunds are linked to parent orders before filtering to deliveries. The original sales and cancellations remain available in cleaned_all_orders.
+
 ## Reproduce
 
-Use Python 3.11. Extract the supplied Zippto Night Owl v1.1 archive into raw/ with orders.csv directly inside. Run from the repository root.
+Use Python 3.11. Extract the supplied Zippto Night Owl v1.1 archive into data/raw/ with orders.csv directly inside. Run from the repository root.
 
 ```sh
 pip install -r requirements.txt
+python src/profile_data.py
+python src/run_cleaning.py
+python src/verify_phase1.py
 python build.py
 python cube.py
+python src/check_results.py
+python src/sensitivity.py
 python report.py
 streamlit run app.py
 ```
 
 The dashboard alone needs only app.py, summary.csv, Streamlit and pandas. GitHub Pages uses the [stlite browser runtime](https://github.com/whitphx/stlite) to run the same Python app. Allow time for the first download. Select Night to reproduce questions 4–6 and 8. Select city, week and group to drill into stores. The chat ranks the six metrics by store, city, band, week or group using keywords and current filters.
 
-- build.py cleans, runs answers.sql in SQLite, writes local facts.parquet and exports effects.csv. The source archive and customer-level outputs stay local.
+- src/run_cleaning.py verifies the DuckDB transaction before commit. Full samples, the database and Parquet files remain under ignored data/processed/. build.py reads those verified tables, executes answers.sql in data/processed/zippto.duckdb, writes local facts.parquet and exports effects.csv. The source archive and customer-level outputs stay local.
 - cube.py computes each selection independently so repeat buyers are counted once across weeks. The smallest published cell covers 55 orders.
 - report.py renders the fixed v1.1 narrative and query labels alongside calculated tables. Revisit narrative and validation constants if changing data versions.
 - The primary contrast counts every assigned user. Margin follows the supplied cost sheet. See pages 3–5 for fixed cost allocation, inference, sensitivity and the four-week forecast.
+
 

@@ -4,3 +4,5 @@ scipy==1.17.1
 pyarrow==25.0.1
 streamlit==1.49.1
 reportlab>=4,<5
+
+duckdb==1.4.3

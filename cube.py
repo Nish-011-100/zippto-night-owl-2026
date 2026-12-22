@@ -1,6 +1,6 @@
 import pandas as pd
 from itertools import combinations
-d=pd.read_parquet('facts.parquet')
+d=pd.read_parquet('data/processed/facts.parquet')
 out=[]
 for loc in [[],['city'],['city','store_id']]:
  for i in range(4):
@@ -15,3 +15,4 @@ a=pd.concat(out,ignore_index=True)
 a.week=a.week.astype('Int64').astype('string')
 a.fillna('All').round(6).to_csv('summary.csv',index=False)
 print(len(a),a.Orders.min(),a.iloc[0])
+

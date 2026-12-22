@@ -1,0 +1,11 @@
+step_num,issue,detection_rule,rows_affected,fix_applied,rows_before,rows_after
+1,UTC,Z suffix,102224,Add 330 minutes,340249,340249
+2,Date shift,IST date differs,10423,Use IST date,340249,340249
+3,Launch shift,Crosses Sep 28,201,Use IST launch,340249,340249
+4,Band shift,Hour crosses night cutoff,17710,Use IST hour,340249,340249
+5,City aliases,Store city differs,102359,Use store dimension,340249,340249
+6,Duplicate events,Identical after normalization,3702,Keep one including refund IDs,340249,336547
+7,Tests,is_test,900,Exclude,336547,335647
+8,Refunds,REFUNDED with -R suffix,10005,Attach to original sale,335647,325642
+9,Cancellations,CANCELLED,8661,Keep delivered,325642,316981
+10,Baseline,Before launch,143255,Retain separately for balance,316981,173726
