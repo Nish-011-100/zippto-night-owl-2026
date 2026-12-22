@@ -10,3 +10,7 @@ results.txt
 data/processed/
 *.duckdb*
 *.log
+
+.streamlit/secrets.toml
+.env
+!report/charts/night_demand_forecast.png

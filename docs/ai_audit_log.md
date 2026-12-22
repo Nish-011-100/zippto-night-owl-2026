@@ -17,3 +17,7 @@ The migration reproduced all 12 original answers, 2,349 aggregate dashboard rows
 The complete calendar contains 16 enabled stores over 56 nights. Zero of 896 store-nights were idle, including zero in each city. Cost per night order was INR 70.231401 with all nights and INR 70.231401 using active nights only, a difference of INR 0.00. The supplied sheet specifies no platform fee. The first hourly aggregation missed hours 04 and 05, which had zero deliveries. A 24-hour calendar now retains both with zero totals and undefined per-order amounts.
 
 The original balance checks missed a 2.95-day tenure gap. Adding tenure, prior orders, prior GMV and city to the sensitivity model changed the primary difference from 0.09658 to 0.09678 orders per assignment.
+
+## Final review
+
+A left join returned null counts for 1,666 assigned users with no deliveries. The first halo export failed its finite-value check. Explicit zero filling restored all 42,000 users including 33,032 non-adopters. The recalculated day count reconciles to 144,383. Repeat use cannot establish organic retention. The conversion interval includes zero but does not prove a zero effect.

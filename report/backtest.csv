@@ -1,0 +1,11 @@
+city,model,MAE,MAPE
+Bengaluru,Seasonal trend,12.9434,7.4980
+Bengaluru,Repeat last week,10.5000,6.2851
+Gurugram,Seasonal trend,6.4017,7.1109
+Gurugram,Repeat last week,6.7857,7.5592
+Hyderabad,Seasonal trend,5.9417,6.7386
+Hyderabad,Repeat last week,7.8571,9.4691
+Mumbai,Seasonal trend,17.5007,10.9565
+Mumbai,Repeat last week,13.5000,9.0775
+Overall,Seasonal trend,23.5962,4.6136
+Overall,Repeat last week,19.3571,3.9121

@@ -5,6 +5,7 @@ pdf=Canvas('Night-Owl.pdf',pagesize=(612,792))
 pdf.setTitle('Zippto | Night Owl decision review')
 ink='#122940'; teal='#00766C'; rust='#AC402E'
 def line(x,y,t,size=11,color=ink,font='Helvetica'):
+ if isinstance(t,str):t=t.replace('–','-')
  pdf.setFillColor(color);pdf.setFont(font,size)
  assert pdf.stringWidth(t,font,size)+x<600,(t,x)
  pdf.drawString(x,y,t)
@@ -16,7 +17,7 @@ def page(i,title,tag):
  line(40,748,'ZIPPTO    /    NIGHT OWL                                    '+tag,10,teal,'Helvetica-Bold')
  line(40,697,title,24,ink,'Helvetica-Bold')
  line(40,24,'FINANCE    /    28 SEP - 22 NOV 2026     +     INR     /     IST',9,teal)
- line(535,24,f'0{i}   /   06',9)
+ line(535,24,f'0{i}   /   09',9)
  y=660
 def head(t):
  global y
@@ -37,79 +38,136 @@ def grid(rows,widths,h=23):
    x+=w
   y-=h
  y-=12
-page(1,'End the blanket waiver. Keep a paid pilot.','CFO MEMO')
-para('Keep paid nights in Bengaluru and Mumbai for four weeks. Test fewer open stores in Hyderabad and Gurugram only where shifts can actually be saved. Hold expansion until each market covers its avoidable costs.',13)
-head('01    Night delivery lost INR 631,513 in eight weeks')
-para('Each night order generated INR 48.71 before store costs. Keeping 16 stores open cost INR 70.23 per order. Bengaluru missed break-even by INR 1.77 per order, while Hyderabad missed by INR 52.14. A uniform shutdown risks losing positive contribution where staffing is committed.')
-head('02    Free delivery bought frequency at a loss')
-para('The waiver lifted night orders per assigned user by 14.85% (95% interval 10.09% to 19.83%). Even holding store spending constant, it reduced night contribution by INR 12.48 per assigned user. The conversion gain was only 0.35 percentage points and remains uncertain.')
-head('03    Repeat use did not translate into lasting lift')
-para('7,687 of 8,968 night buyers ordered again. Yet by week eight the two arms both averaged 0.084 night orders per user. Day orders showed no clear benefit. A high repeat rate among buyers alone cannot establish habit formation.')
-head('Decision gate and risks')
-para('Randomize comparable store zones to current or reduced hours and track total contribution, lost day sales and on-time delivery. Retain coverage where incremental contribution covers staffing. At the current mix that takes 48 orders per open store-night versus 33 observed.')
-para('The experiment tested price, not whether nights should exist. Paid demand could fall, orders could move across stores and later retention is unknown. Review again after four weeks with a post-waiver holdout.')
-page(2,'From 340,249 rows to 316,981 deliveries','DATA AUDIT')
-grid([['Step','Affected','Remaining'],['Normalize UTC and store city','Overlapping fixes','340,249'],['Remove repeated IDs','3,702','336,547'],['Exclude tests (870 delivered, 30 cancelled)','900','335,647'],['Exclude genuine cancellations','8,661','326,986'],['Move negative refund rows to parent orders','10,005','316,981'],['Restrict to launch onward','143,255 pre','173,726']],[305,128,90])
-head('Normalize before choosing a copy')
-para('102,224 raw timestamps ending in Z receive +05:30. Keep local app times unchanged. Reading all clocks as local would switch the day/night label on 17,710 raw rows. 10,423 raw dates change and 201 rows cross launch. Weeks start Monday. Night includes 00:00 and excludes 04:00.')
-para('Store ID resolves 102,359 raw spelling variants including BLR, Bangalore, Bombay, Gurgaon, Hyd and lowercase names. All rider cities agree. The 917 raw customer-city mismatches coincide in count with raw test flags. The 1,133 byte-equivalent field copies alone miss 2,569 duplicates. All 3,702 agree once city and time are standardized and source fields removed.')
-head('Preserve the original sale')
-para('Deduplicating 123 refund copies prevents INR 40,235.69 excess refunds. Strip -R from IDs. All 10,005 unique negative rows match deliveries. Attach the positive refund amount to the original order for net GMV and refund rates. Keep gross baskets for AOV. No missing delivery times or arms. The 259,991 blank promo labels remain blank because numeric discounts are present.')
-head('AI review log')
-para('AI drafted the joins, SQL and statistical tests. Its first experiment pass replaced customer keys with dashboard codes too early and returned zero buyers. SQL still counted 29,343 nights. Exporting a separate copy fixed the join. Assertions now reconcile both day and night totals, and the Streamlit night filter reproduced SQL margin and repeat.')
-page(3,'Fixed costs erase the night surplus','UNIT ECONOMICS')
-para('Per delivered order, INR. Revenue = 22% of (GMV minus discount) plus delivery fee. Contribution = revenue minus hourly rider cost, packaging and allocated store cost. Refunds reduce net GMV separately, following the supplied revenue formula.')
-f=pd.read_parquet('data/processed/facts.parquet')
-rows=[['City / band','Orders','GMV','Disc.','Fee','Rev.','Rider','Pack','Store','CM']]
-for k,g in list(f.groupby('band'))+list(f.groupby(['city','band'])):
- label=k if isinstance(k,str) else k[0]+' / '+k[1][0]
- rows.append([label,f'{len(g):,}']+[f'{g[v].mean():.2f}' for v in 'gmv discount delivery_fee revenue rider pack fixed cm'.split()])
-grid(rows,[100,54,48,44,43,48,45,39,47,52])
-head('Density explains the city gap')
-para('D = day, N = night. Each city operated four enabled stores for 56 nights. Allocate INR 2,300 within each store-date before filtering. The full calendar contains 896 store-nights, zero empty and INR 2,060,800 in charges. Empty dates would retain a cost-only entry.')
-for city,g in f[f.band=='Night'].groupby('city'):
- v=len(g)/224
- line(40,y,city,10);pdf.setFillColor(teal);pdf.rect(148,y-1,v*7,10,stroke=0,fill=1)
- line(475,y,f'{v:.1f} orders',10);y-=22
-y-=6
-para('At unchanged basket and cost mix, INR 2,300 / 48.71 = 47.2 orders to break even. Restoring the fee alone may still leave stores below threshold. Day volume earned INR 14.03 million in contribution over the same period.')
 
-e=pd.read_csv('effects.csv')
-def table(data):
- rows=[['Outcome','Control','Free','Change','95% CI for change','p']]
- for _,r in data.iterrows():
-  rows.append([r.metric]+[f'{v:.4f}' for v in [r.control,r.free,r.delta]]+[f'{r.low:.4f} to {r.high:.4f}','<.001' if r.p<.001 else f'{r.p:.3f}'])
- grid(rows,[105,74,74,74,143,58])
-page(4,'More orders, little change in conversion','RANDOMIZED FEE TEST')
-para('Include all 42,000 assigned customers, including zero orders. Control 20,902 vs free 21,098 passes a two-sided 50:50 binomial check (p=.341). City mix chi-square p=.492. Baseline counts below cover eight pre-launch weeks. Every control night charged INR 25, every treated night zero.')
-table(e.iloc[:10])
-head('How to read the effects')
-para('Free minus control over eight weeks. Outcomes are night only except pre, day and total. Conversion is at least one night purchase, with change in percentage points. Before fixed is night contribution per assigned user excluding store charges. Total includes both bands with store allocations.')
-para('Primary outcome: 15,754 / 21,098 versus 13,589 / 20,902 orders per assignment. Relative lift uses the log ratio with a 95% interval. Two-sided normal tests use independent user totals and delta-method errors for ratios, preserving repeat purchases within users. A second check shuffled user labels 9,999 times at fixed arm sizes (p=.0001). Secondary tests are exploratory and unadjusted.')
-head('Why the cost basis matters')
-para('Buyers and baskets are selected after assignment. Their averages describe the mix. More orders also absorb more shared overhead. Allocated CM intervals treat realized rates as fixed and ignore store spillovers. The before-fixed result isolates the price decision at unchanged staffing and remains clearly negative.')
-page(5,'The early advantage fades','PERSISTENCE   /   OUTLOOK')
-para('Night orders per assigned user by launch week. The last row compares each user’s average weekly orders in weeks 5-8 versus 1-4, then differences that change across arms.')
-table(e.iloc[10:])
-head('A smaller late effect is consistent with novelty')
-para('The weekly gap shrank by 0.0119 orders per user (p<.001). Week eight alone cannot rule out small effects. Seasonality and a changing response to the offer could also explain the decline. Continued use after removing the waiver remains untested.')
-head('Daytime demand is almost identical')
-para('Night buyers averaged 3.439 day orders versus 3.437 for everyone else. Their baseline volumes were 3.454 versus 3.399. These self-selected groups cannot identify causality. Random assignment gives +0.033 day orders per user, with a 95% interval of -0.026 to +0.091.')
-head('Four-week outlook under the current offer')
-para('For Nov 23, Nov 30, Dec 7 and Dec 14, plan for 3,570 orders per week (14,280 total), the recent four-week average. A single week has an illustrative 95% prediction interval of 3,404 to 3,736 assuming independent normal weekly totals and stable demand. Four observations make this fragile.',10)
-para('In rolling one-week tests for weeks 5-8, mean absolute error was 55 orders using last week, 78 using two weeks and 89 using four. Carrying week eight forward gives 14,152 orders. Keep the smoother baseline for staffing because four short tests cannot validate a month ahead. Refit after any price change.',10)
-page(6,'Twelve answers with executable SQL','ANSWER TABLE   /   DUCKDB')
-answers=['Clean deliveries  |  316,981','Net GMV  |  1 Bengaluru 32,123,771.74     2 Mumbai 29,164,027.49     3 Gurugram 17,017,372.66     4 Hyderabad 16,815,852.52','Night share  |  16.89%','AOV  |  Night 475.08    Day 575.30','On time  |  Night 80.31%    Day 66.58%','CM per order  |  Night -21.52    Day 97.17','Lowest night CM  |  Hyderabad -52.14','Night repeat  |  85.72%','Refunds / GMV  |  Night 2.72%    Day 1.81%','Duplicates removed  |  3,702','UTC raw rows  |  102,224','Orders per assignment  |  Free 0.746706    Control 0.650129    Lift +14.85%']
-sql=open('answers.sql').read().splitlines()
-for i,(ans,q) in enumerate(zip(answers,sql),1):
-  for l in simpleSplit(str(i).zfill(2)+'   '+ans,'Helvetica-Bold',9,530):
-   line(40,y,l,9,teal,'Helvetica-Bold');y-=13
-  for l in simpleSplit(q,'Courier',8,530):
-   line(40,y,l,8,ink,'Courier');y-=11
-  y-=6
-para('DuckDB holds dq_metrics (raw counts), cleaned_delivered_orders (all weeks), post (launch and idle costs) and assigned. Orders is a 1/0 count and ontime means delivered minutes <= promised minutes.',9)
+# Run from the repository root using python report.py.
+from pathlib import Path
+import json,shutil,duckdb
+import pandas as pd
+out=Path('report')
+db=duckdb.connect('data/processed/zippto.duckdb',read_only=True)
+ex=json.loads(Path('data/processed/experiment_results.json').read_text())
+def document(file,num,tag):
+    paragraphs=(out/file).read_text(encoding='utf8').strip().split('\n\n')
+    page(num,paragraphs[0][2:],tag)
+    for j,p in enumerate(paragraphs[1:]):
+        if p.startswith('## '):head(p[3:])
+        else:para(p,12 if j==0 else 11)
+
+document('cfo_memo.md',1,'CFO MEMO')
+page(2,'From 340,249 rows to 316,981 deliveries','DATA QUALITY')
+head('Distinct event IDs separate refunds from copies')
+rows=[['Event','Raw','Unique IDs','Duplicates']]
+for status,n,u in db.sql('select status,count(*),count(distinct order_id) from raw_orders group by 1 order by 2 desc').fetchall():
+    rows.append([status,f'{n:,}',f'{u:,}',f'{n-u:,}'])
+rows.append(['Total','340,249','336,547','3,702'])
+grid(rows,[150,120,120,120])
+para('Only 1,133 copies match all raw fields. Store city and IST normalization reveal 2,569 additional copies. Q10 includes 3,579 non-refund copies and 123 refund copies. Refund IDs retain their -R suffix through deduplication.')
+head('Clock formats across all raw events')
+grid([['Source','Format','Rows','Action'],['app','YYYY-MM-DD HH:MM:SS','238,025','Retain IST'],['legacy_pos','YYYY-MM-DDTHH:MM:SSZ','102,224','Add 05:30'],['Other / missing','Including explicit offsets','0','Fail validation']],[115,185,90,125])
+para('10,423 dates change, 201 records cross launch and 17,710 change band. These counts overlap. Night is 00:00 to before 04:00 IST. Weeks start Monday. Launch was 28 September 2026.')
+head('The audit trail')
+grid([['Rule','Affected','Remaining'],['Standardize city using the store dimension','102,359','340,249'],['Deduplicate normalized events','3,702','336,547'],['Exclude explicit test flags','900','335,647'],['Attach refunds to original sales','10,005','325,642'],['Remove cancelled orders','8,661','316,981'],['Set aside eight baseline weeks','143,255','173,726']],[320,100,100],20)
+para('All 10,005 refunds match delivered parents, none cancelled. Refunds total INR 3,374,553.45. Blank promo names remain blank because numeric discounts are present.',10)
+page(3,'Store costs turn a surplus into a loss','UNIT ECONOMICS')
+para('Revenue = 22% of (GMV minus discount) plus delivery fee. Refunds reduce net GMV separately. Contribution subtracts rider, packaging and fixed store charges. All figures below are INR per delivery except order counts.')
+rows=[['Market','Orders','GMV','Disc.','Fee','Rev.','Rider','Pack','Store','CM']]
+for tbl in ['hour_band','city_hour_band']:
+    for v in db.sql('from unit_econ_by_'+tbl).df().to_dict('records'):
+        rows.append([v.get('city','All')+' / '+v['band'][0],f"{v['orders']:,}"]+[f'{v[k]:.2f}' for k in 'aov discount_per_order fee_per_order revenue_per_order rider_per_order pack_per_order store_per_order cm_per_order'.split()])
+grid(rows,[100,54,48,44,43,48,45,39,47,52])
+head('Night contribution waterfall   /   INR per order')
+g=db.sql("from unit_econ_by_hour_band where band='Night'").df().iloc[0]
+level=0
+for i,(label,delta) in enumerate(zip(['Revenue','Rider','Packaging','Before store','Store','Final CM'],[g.revenue_per_order,-g.rider_per_order,-g.pack_per_order,0,-g.store_per_order,0])):
+    start,end=(0,level) if i in [3,5] else (level,level+delta)
+    x=49+i*88
+    pdf.setFillColor(teal if end>=start else rust)
+    pdf.rect(x,y-108+min(start,end)*.77,64,abs(end-start)*.77,stroke=0,fill=1)
+    line(x,y-102+max(start,end)*.77,f'{end-start:+.2f}',10)
+    line(x,y-147,label,9)
+    level=end
+y-=178
+para('D = day, N = night. All 16 enabled stores incurred INR 2,300 for 56 nights. The 896 store-nights cost INR 2,060,800. Zero were idle. Allocate each shift to its own orders before filtering and retain any idle charges separately.',10)
+para('At the current mix, INR 2,300 / 48.71 requires 48 orders per store-night to break even. The network averaged 32.75. Hyderabad averaged 22.59 versus 44.96 in Bengaluru.',10)
+page(4,'Twelve questions with executable SQL','ANSWER TABLE   /   DUCKDB')
+for row in Path('report/answer_table.md').read_text().splitlines():
+    if not row.startswith('| ') or not row[2].isdigit():continue
+    i,label,ans,q=[v.strip() for v in row.strip('|').split('|')]
+    for ln in simpleSplit(i+'   '+label+'   /   '+ans.replace('<br>','    '),'Helvetica-Bold',9,530):
+        line(40,y,ln,9,teal,'Helvetica-Bold');y-=12
+    for ln in simpleSplit(q.strip('`'),'Courier',8,530):
+        line(40,y,ln,8,ink,'Courier');y-=10
+    y-=8
+para('Q6 and Q7 use post, the costed delivery ledger including any idle charges. Q10 and Q11 read the raw audit. Q12 retains every assigned user, including non-buyers.',10)
+page(5,'Free delivery raised order frequency','EXPERIMENT   /   INTEGRITY')
+para('20,902 control and 21,098 treatment users. The 50:50 allocation test gives p = .339 overall and p = .237 to .963 across cities. All 13,589 control nights charged INR 25. All 15,754 treatment nights charged zero.')
+head('Eight-week baseline and tenure at launch')
+grid([['Metric','Control','Free','Welch p','Rank test p']]+[[k,*[f'{a:.4f}' for a in v.values()]] for k,v in ex['balance'].items()],[145,98,98,85,95])
+para('Free users were 2.95 days newer (p = .00885). Adjusting for prior orders, GMV, tenure and city gives +0.0968 orders per user (HC1 robust CI 0.0672 to 0.1264). The raw estimate is +0.0966.')
+head('Free minus control   /   eight weeks')
+def pval(v):return '<.001' if v<.001 else f'{v:.3f}'
+def interval(pair):return ' to '.join(f'{v:+.3f}' for v in pair)
+rows=[['Night outcome','Control','Free','Change','95% CI','p']]
+for i,m in enumerate(ex['effects']):
+    rows.append([['Conversion %','Orders / user','AOV','CM / user','CM / order','Before fixed / user'][i]]+[f'{m[k]:.4f}' for k in ['control','free','delta']]+[interval(m['delta_ci']),pval(ex['conversion_z_p'] if i==0 else m['welch_p'])])
+grid(rows,[112,75,70,68,150,50])
+para('Frequency rose 14.85% (95% CI 10.12% to 19.87%). Conversion change is in percentage points. Conditional AOV and order margins can change with buyer mix. Before fixed is contribution excluding shared store charges.')
+para('Intervals resample users 5,000 times within arms, keeping weeks together. Two-sided Welch tests use user totals or linearized ratios. Conversion uses a pooled two-proportion z test. Secondary comparisons are exploratory. Store allocations are held fixed.',10)
+page(6,'The frequency advantage faded','EXPERIMENT   /   NOVELTY')
+para('The relative lift fell from 31.90% in weeks 1–2 to 3.67% in weeks 7–8. The drop was 28.23 percentage points (95% CI 20.58 to 35.95, p < .001).',13)
+head('Night orders per assigned user   /   relative lift and 95% CI')
+for i,m in enumerate(ex['weekly']):
+    x=75+i*65
+    base=y-146
+    lo,hi=m['lift_ci']
+    pdf.setFillColor(teal)
+    pdf.rect(x,base,35,m['lift_pct']*2.8,stroke=0,fill=1)
+    pdf.setStrokeColor(ink)
+    pdf.line(x+17,base+lo*2.8,x+17,base+hi*2.8)
+    for val in [lo,hi]:pdf.line(x+11,base+val*2.8,x+23,base+val*2.8)
+    line(x-2,base+hi*2.8+6,f"{m['lift_pct']:.1f}%",9)
+    line(x+6,base-36,'W'+str(i+1),9)
+pdf.line(45,base,563,base)
+y-=218
+grid([['Week','Control','Free','Lift %','95% lift CI (%)','p']]+[[i+1,f"{m['control']:.4f}",f"{m['free']:.4f}",f"{m['lift_pct']:.2f}",interval(m['lift_ci']),pval(m['welch_p'])] for i,m in enumerate(ex['weekly'])],[60,80,80,65,180,50])
+para('The relative contrast uses a normal test with bootstrap standard error. The absolute weekly gap also narrowed by 0.0222 orders per user (95% CI 0.0164 to 0.0278, p < .001), comparing within-user changes. Weekly p-values test absolute gaps.')
+para('The offer was still active. Fading lift is consistent with novelty, but the experiment cannot measure behavior after withdrawal or the effect of opening at night.',10)
+page(7,'Little evidence of a daytime payoff','BONUS   /   HALO')
+halo=json.loads(Path('data/processed/bonus_halo.json').read_text())
+head('Randomized comparison   /   daytime deliveries')
+rows=[['Measure','Control','Free','Change','95% CI','p']]
+for label,v in zip(['Orders / user','Net GMV / user'],halo['itt'].values()):
+    rows.append([label]+[f'{v[k]:.4f}' for k in ['base','comparison','delta']]+[interval(v['ci']),pval(v['p'])])
+grid(rows,[100,80,80,68,150,50])
+para('All 42,000 assignments are included. Over eight weeks the free arm had 0.0326 more daytime orders and INR 27.25 more daytime net GMV per user. Both intervals include zero. The data allow modest spillovers in either direction.')
+head('Observed day orders   /   before and after launch')
+obs=halo['observational']
+grid([['Group','Users','Pre','Post','Change'],['Night adopters','8,968','3.4539','3.4391','-0.0148'],['Non-adopters','33,032','3.3991','3.4373','+0.0382']],[160,100,90,90,80])
+para('The adopter change minus the non-adopter change was -0.0530 orders per user (95% CI -0.1138 to +0.0055, p = .089). The nearly identical post-launch averages obscure a small difference at baseline.')
+head('Why the signs differ')
+para('The experiment compares randomized prices. The second comparison groups people by a choice made after assignment. Night buyers can differ in schedules, prior demand or exposure to the offer. Parallel trends are unverified. The negative estimate cannot establish cannibalization.')
+para('Both analyses use Welch tests and 5,000 within-group user bootstrap samples. Pre and post counts stay paired. Users without orders contribute zero. A future holdout after fee reinstatement would directly test retention.',10)
+page(8,'Four weeks of night demand','BONUS   /   FORECAST')
+para('23 November to 20 December 2026   /   13,433 projected deliveries if the current offer and footprint continue. The model cannot price in the proposed policy change.',12)
+pdf.drawImage('report/charts/night_demand_forecast.png',40,y-197,width=532,height=197)
+y-=226
+score=pd.read_csv('report/backtest.csv')
+fc=pd.read_csv('report/bonus_forecast.csv')
+rows=[['Market','28-day orders','MAE','MAPE','Naive MAE','Naive MAPE']]
+for city,g in score.groupby('city'):
+    a,b=g.iloc[0],g.iloc[1]
+    rows.append([city,f"{fc[fc.city==city].forecast.sum():,.0f}",f'{a.MAE:.2f}',f'{a.MAPE:.2f}%',f'{b.MAE:.2f}',f'{b.MAPE:.2f}%'])
+grid(rows,[102,104,64,75,88,85])
+para('Fit linear trend and weekday effects on 42 days. Forecast the last 14 days without updating. MAE is average absolute error in orders per day. MAPE is mean absolute percentage error. Repeating the previous week beat the model overall.',10)
+para('Refit using all 56 days. The shaded intervals predict single days using Student t errors, including residual and parameter uncertainty. Independence, stable variance and continued trend are assumptions. City point forecasts sum before rounding. Intervals are not additive.',10)
+para('For staffing, compare the seasonal projection with repeating the final week four times (14,152 orders). Refit as soon as fee or coverage changes take effect.',10)
+document('ai_judgment.md',9,'AI JUDGMENT')
 assert y>24,y
 pdf.save()
-
-
-
+shutil.copyfile('Night-Owl.pdf',out/'Zippto_Night_Owl_Report.pdf')
+import pymupdf
+with pymupdf.open('Night-Owl.pdf') as reader:
+    assert len(reader)==9
+    with pymupdf.open() as writer:
+        writer.insert_pdf(reader,from_page=0,to_page=0)
+        writer.save(out/'CFO_Memo.pdf')

@@ -1,46 +1,50 @@
 # Zippto Night Owl
 
-[Open the live Streamlit dashboard](https://nish-011-100.github.io/zippto-night-owl-2026/) · [Read the CFO memo and analysis](Night-Owl.pdf) · [Review all 12 answers and SQL](answers.md)
+**[Live Streamlit dashboard](https://nish-011-100.github.io/zippto-night-owl-2026/) · [Public report PDF](https://nish-011-100.github.io/zippto-night-owl-2026/report/Zippto_Night_Owl_Report.pdf) · [12-question answer table](report/answer_table.md) · [Reproducibility steps](#reproduce)**
 
-End the general waiver. Night contribution was INR -21.52 per delivery. The randomized offer increased orders per assigned user by 14.85% but cut contribution even before shared staffing charges.
+[One-page CFO memo](report/CFO_Memo.pdf) · [AI judgment](report/ai_judgment.md) · [Experiment readout](report/experiment_readout.md) · [Daily forecast](report/bonus_forecast.csv)
 
-## Phase 2–4 review
+End the blanket waiver. Keep selective paid service and test a tiered fee. Nights lost INR 21.52 per delivery. The waiver raised night orders per assignment by 14.85% but lowered contribution even at constant staffing. The randomized comparison cannot establish the effect of closing night service.
 
-[Reconciliation tables](docs/dq_audit_walkthrough.md) · [All answers with SQL](report/answer_table.md) · [Experiment readout](report/experiment_readout.md)
+## Explore
 
-[Day and night](report/unit_econ_by_hour_band.csv) · [City by band](report/unit_econ_by_city_hour_band.csv) · [24 hours](report/unit_econ_by_hour_24.csv) · [Store-night calendar checks](report/store_nights.csv)
+Launch was week 9. Select Night to see 29,343 orders and 85.72% repeat. Choose All weeks to reconcile 316,981 deliveries. Store comparisons use the selected bands, calendar rows show whole shifts and the 24-hour curve keeps the full clock. The experiment and bonus analysis retain their study populations to avoid post-treatment selection.
 
-The review adds bootstrap intervals and a weeks 7–8 versus 1–2 test alongside the original PDF's analytical intervals and half-period comparison. The new tenure sensitivity check confirms that the point estimate is stable.
-
-## Audit trail
-
-[Input profile](docs/data_profile.md) · [Cleaning SQL](sql/01_cleaning.sql) · [Row counts](docs/dq_audit.csv) · [AI judgment](docs/ai_audit_log.md) · [Experiment estimates](effects.csv)
-
-The first five audit rows flag overlapping issues and retain every observation. The next rows form a sequential count reconciliation. Refunds are linked to parent orders before filtering to deliveries. The original sales and cancellations remain available in cleaned_all_orders.
+The public link runs Streamlit in the browser via stlite on GitHub Pages. First launch downloads Python. The public version reads aggregate snapshots exported from DuckDB and uses matching local calculations for chat, displaying equivalent SQL. No individual records or keys are deployed.
 
 ## Reproduce
 
-Use Python 3.11. Extract the supplied Zippto Night Owl v1.1 archive into data/raw/ with orders.csv directly inside. Run from the repository root.
+Use Python 3.11 from the repository root. For a dashboard-only run, install requirements and run streamlit run dashboard/app.py. On Streamlit Community Cloud select dashboard/app.py and Python 3.11. Without the private database the server uses the committed aggregate extracts and in-memory DuckDB.
+
+For the full pipeline extract Zippto v1.1 to data/raw/ with orders.csv directly inside. No raw files belong in Git.
 
 ```sh
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 python src/profile_data.py
 python src/run_cleaning.py
 python src/verify_phase1.py
 python build.py
-python cube.py
 python src/check_results.py
 python src/sensitivity.py
+python src/bonus_analysis.py
+python src/dashboard_data.py
 python report.py
-streamlit run app.py
+python src/test_dashboard.py
+python src/final_checks.py
+streamlit run dashboard/app.py
 ```
 
-The dashboard alone needs only app.py, summary.csv, Streamlit and pandas. GitHub Pages uses the [stlite browser runtime](https://github.com/whitphx/stlite) to run the same Python app. Allow time for the first download. Select Night to reproduce questions 4–6 and 8. Select city, week and group to drill into stores. The chat ranks the six metrics by store, city, band, week or group using keywords and current filters.
+The private launch reads data/processed/zippto.duckdb and the Phase 4–5 exports. The dashboard generator materializes the same aggregate tables in DuckDB and dashboard/data/. It computes repeat counts across every contiguous post-launch week range and every nonempty combination of night hours. Each buyer belongs to one city and assignment arm. The older summary.csv and cube.py are retained for regression comparison only.
 
-- src/run_cleaning.py verifies the DuckDB transaction before commit. Full samples, the database and Parquet files remain under ignored data/processed/. build.py reads those verified tables, runs the SQL stages in sql/02 through sql/04, mirrors the question SQL to answers.sql in data/processed/zippto.duckdb, writes local facts.parquet and exports effects.csv. The source archive and customer-level outputs stay local.
-- cube.py computes each selection independently so repeat buyers are counted once across weeks. The smallest published cell covers 55 orders.
-- report.py renders the fixed v1.1 narrative and query labels alongside calculated tables. Revisit narrative and validation constants if changing data versions.
-- The primary contrast counts every assigned user. Margin follows the supplied cost sheet. See pages 3–5 for fixed cost allocation, inference, sensitivity and the four-week forecast.
+### Ask the data
 
+Choose a sample or ask about orders, net GMV, AOV, contribution margin per order, on-time percentage or refund rate by city, week, band, group or hour. Set specific cohorts in the sidebar. No key is needed. For optional server-side model translation set OPENAI_API_KEY in Streamlit secrets or the environment and optionally OPENAI_MODEL. Only the question and approved metric identifiers are sent. Avoid sensitive question text. The model selects from fixed identifiers. Only the application constructs a single aggregate SELECT on the selected view. External file access is disabled. A failed request falls back to templates.
 
+### Evidence
 
+- [Profiling](docs/data_profile.md) · [Duplicate and timezone reconciliation](docs/dq_audit_walkthrough.md) · [Quality checks](docs/dq_audit.csv) · [AI log](docs/ai_audit_log.md)
+- [Cleaning](sql/01_cleaning.sql) · [Costs](sql/02_unit_economics.sql) · [Questions](sql/03_12_questions.sql) · [Assignment analysis](sql/04_experiment.sql)
+- [Store nights](report/store_nights.csv) · [City economics](report/unit_econ_by_city_hour_band.csv) · [Hourly economics](report/unit_econ_by_hour_24.csv)
+- [Daytime halo](report/bonus_halo.json) · [Forecast backtest](report/backtest.csv) · [Forecast chart](report/charts/night_demand_forecast.png)
+
+The fixed report narrative and validation constants apply to v1.1. The forecast assumes unchanged fees and coverage. The seasonal model had 4.61% holdout MAPE versus 3.91% for repeating the preceding week.

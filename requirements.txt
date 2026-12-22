@@ -6,3 +6,7 @@ streamlit==1.49.1
 reportlab>=4,<5
 
 duckdb==1.4.3
+
+matplotlib==3.10.0
+pymupdf>=1.24,<2
+altair==5.5.0
