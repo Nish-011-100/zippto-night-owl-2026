@@ -1,6 +1,15 @@
 import duckdb
 
 def verify(db):
+    split=db.sql("""select status,count(*),count(distinct order_id),count(*)-count(distinct order_id)
+        from raw_orders group by status order by status""").fetchall()
+    formats=db.sql("""select source_system,regexp_replace(created_at,'[0-9]','9','g') pattern,
+        count(*) from raw_orders group by all order by 1,2""").fetchall()
+    if split!=[('CANCELLED',8793,8691,102),('DELIVERED',321328,317851,3477),('REFUNDED',10128,10005,123)]:
+        raise ValueError(split)
+    if formats!=[('app','9999-99-99 99:99:99',238025),('legacy_pos','9999-99-99T99:99:99Z',102224)]:
+        raise ValueError(formats)
+    print('Status, raw, unique, copies',split,'Clock formats',formats)
     def check(sql,expected=0):
         result=db.execute(sql).fetchone()[0]
         if result!=expected:raise ValueError((sql,result,expected))
@@ -20,6 +29,8 @@ def verify(db):
         SELECT count(*) FROM original FULL JOIN (SELECT * FROM cleaned_delivered_orders WHERE refund_amount>0) c
         ON original.order_id=c.order_id||'-R' WHERE amount IS DISTINCT FROM refund_amount""")
     check('SELECT sum(refund_amount)*100 FROM cleaned_all_orders',337455345)
+    check("SELECT count(*) FROM cleaned_all_orders WHERE refund_amount>0 AND status='DELIVERED'",10005)
+    check("SELECT count(*) FROM cleaned_all_orders WHERE refund_amount>0 AND status<>'DELIVERED'")
     check('SELECT count(*) FROM dq_metrics WHERE raw_rows=340249 AND raw_utc_rows=102224 AND duplicate_rows_removed=3702',1)
     check("SELECT rows_affected FROM dq_audit WHERE step_num=6",3702)
     print(db.sql('FROM dq_audit').df().to_string(index=False))

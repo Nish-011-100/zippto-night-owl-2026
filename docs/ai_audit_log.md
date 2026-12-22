@@ -11,3 +11,9 @@ AI helped write the profiling, SQL transformations, uncertainty estimates and da
 | The four-week average might be the best forecast. | Rolling one-week errors averaged 89.1 orders vs 55 for the previous week. | Disclose the simpler alternative and limited validation horizon. |
 
 The migration reproduced all 12 original answers, 2,349 aggregate dashboard rows and the effects table. Matching a prior release tests consistency. It does not independently validate the business assumptions or the evaluator's answer key.
+
+## Phase 2–4 checks
+
+The complete calendar contains 16 enabled stores over 56 nights. Zero of 896 store-nights were idle, including zero in each city. Cost per night order was INR 70.231401 with all nights and INR 70.231401 using active nights only, a difference of INR 0.00. The supplied sheet specifies no platform fee. The first hourly aggregation missed hours 04 and 05, which had zero deliveries. A 24-hour calendar now retains both with zero totals and undefined per-order amounts.
+
+The original balance checks missed a 2.95-day tenure gap. Adding tenure, prior orders, prior GMV and city to the sensitivity model changed the primary difference from 0.09658 to 0.09678 orders per assignment.

@@ -1,13 +1,12 @@
-SELECT count(*) FROM cleaned_delivered_orders;
-SELECT city,round(sum(gmv-refund),2) AS net FROM post GROUP BY city ORDER BY net DESC;
-SELECT 100.0*sum(orders*(band='Night')::INT)/sum(orders) FROM post;
-SELECT band,avg(gmv) FROM post GROUP BY band;
-SELECT band,100*avg(ontime::INT) FROM post GROUP BY band;
-SELECT band,sum(cm)/sum(orders) FROM post GROUP BY band;
+SELECT count(*) AS deliveries FROM cleaned_delivered_orders;
+SELECT city,sum(gmv-refund_amount) AS net FROM cleaned_delivered_orders WHERE is_post_launch GROUP BY city ORDER BY net DESC;
+SELECT 100.0*avg(is_night::INT) AS night_pct FROM cleaned_delivered_orders WHERE is_post_launch;
+SELECT IF(is_night,'Night','Day') band,avg(gmv) aov FROM cleaned_delivered_orders WHERE is_post_launch GROUP BY band ORDER BY band;
+SELECT IF(is_night,'Night','Day') band,100*avg((delivered_minutes<=promised_minutes)::INT) on_time_pct FROM cleaned_delivered_orders WHERE is_post_launch GROUP BY band ORDER BY band;
+SELECT band,sum(cm)/sum(orders) AS margin FROM post GROUP BY band ORDER BY band;
 SELECT city,sum(cm)/sum(orders) AS margin FROM post WHERE band='Night' GROUP BY city ORDER BY margin LIMIT 1;
-SELECT 100*avg((n>=2)::INT) FROM (SELECT customer_id,count(*) n FROM post WHERE band='Night' AND orders=1 GROUP BY customer_id);
-SELECT band,100*sum(refund)/sum(gmv) FROM post GROUP BY band;
+SELECT 100*avg((n>=2)::INT) repeat_pct FROM (SELECT customer_id,count(*) n FROM cleaned_delivered_orders WHERE is_post_launch AND is_night GROUP BY customer_id);
+SELECT IF(is_night,'Night','Day') band,100*sum(refund_amount)/sum(gmv) AS refund_pct FROM cleaned_delivered_orders WHERE is_post_launch GROUP BY band ORDER BY band;
 SELECT duplicate_rows_removed FROM dq_metrics;
 SELECT raw_utc_rows FROM dq_metrics;
-WITH rates AS (SELECT a.arm,count(p.customer_id)*1.0/count(distinct a.customer_id) r FROM assigned a LEFT JOIN post p ON a.customer_id=p.customer_id AND p.band='Night' GROUP BY a.arm) SELECT arm,r,100*(r/(SELECT r FROM rates WHERE arm='control')-1) lift FROM rates;
-
+WITH users AS (SELECT e.customer_id,e.experiment_group arm,count(o.order_id) n FROM cleaned_experiment e LEFT JOIN cleaned_delivered_orders o ON e.customer_id=o.customer_id AND o.is_post_launch AND o.is_night GROUP BY ALL), rates AS (SELECT arm,avg(n) r FROM users GROUP BY arm) SELECT arm,r,100*(r/(SELECT r FROM rates WHERE arm='control')-1) lift FROM rates ORDER BY arm;

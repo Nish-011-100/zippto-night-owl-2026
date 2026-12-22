@@ -101,17 +101,15 @@ para('In rolling one-week tests for weeks 5-8, mean absolute error was 55 orders
 page(6,'Twelve answers with executable SQL','ANSWER TABLE   /   DUCKDB')
 answers=['Clean deliveries  |  316,981','Net GMV  |  1 Bengaluru 32,123,771.74     2 Mumbai 29,164,027.49     3 Gurugram 17,017,372.66     4 Hyderabad 16,815,852.52','Night share  |  16.89%','AOV  |  Night 475.08    Day 575.30','On time  |  Night 80.31%    Day 66.58%','CM per order  |  Night -21.52    Day 97.17','Lowest night CM  |  Hyderabad -52.14','Night repeat  |  85.72%','Refunds / GMV  |  Night 2.72%    Day 1.81%','Duplicates removed  |  3,702','UTC raw rows  |  102,224','Orders per assignment  |  Free 0.746706    Control 0.650129    Lift +14.85%']
 sql=open('answers.sql').read().splitlines()
-with open('answers.md','w') as out:
- print('| # | Answer (INR) | DuckDB query |\n|---|---|---|',file=out)
- for i,(ans,q) in enumerate(zip(answers,sql),1):
-  print('|',i,'|',ans.replace('|','-'),'| `'+q+'` |',file=out)
+for i,(ans,q) in enumerate(zip(answers,sql),1):
   for l in simpleSplit(str(i).zfill(2)+'   '+ans,'Helvetica-Bold',9,530):
    line(40,y,l,9,teal,'Helvetica-Bold');y-=13
   for l in simpleSplit(q,'Courier',8,530):
    line(40,y,l,8,ink,'Courier');y-=11
-  y-=11
+  y-=6
 para('DuckDB holds dq_metrics (raw counts), cleaned_delivered_orders (all weeks), post (launch and idle costs) and assigned. Orders is a 1/0 count and ontime means delivered minutes <= promised minutes.',9)
 assert y>24,y
 pdf.save()
+
 
 
