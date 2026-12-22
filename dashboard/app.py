@@ -77,7 +77,8 @@ with overview:
         with a:chart(trend,'Week','Orders')
         with b:chart(trend,'Week','CM per order',navy,'line' if len(trend)>1 else 'bar')
         st.dataframe(totals(view,['city']).sort_values('Net GMV',ascending=False),hide_index=True,use_container_width=True)
-with unit:
+@st.fragment
+def cost_panel():
     st.subheader('From basket to contribution')
     st.caption('INR per delivery. Goods revenue equals 22% of the discounted basket. Refunds reduce net GMV separately.')
     for col,(label,g) in zip(st.columns(2),view.groupby('band')):
@@ -115,6 +116,8 @@ with unit:
     st.dataframe(table.sort_values('CM per order').round(2),hide_index=True,use_container_width=True)
     with st.expander(f'{len(cal)} store-nights  ·  {(cal.night_orders==0).sum()} idle  |  Study total 896 / 0 idle'):
         st.dataframe(cal,hide_index=True,use_container_width=True)
+with unit:
+    cost_panel()
 with test:
     e=json.loads((assets/'experiment_results.json').read_text())
     st.subheader('The early frequency lift faded')
@@ -131,7 +134,8 @@ with test:
     chart(w,'Launch week','Lift %')
     st.dataframe(pd.DataFrame([dict(metric=m['metric'],control=m['control'],free=m['free'],change=m['delta'],CI=interval(m['delta_ci']),p=f"{m['welch_p']:.3g}") for m in e['effects']]),hide_index=True,use_container_width=True)
     st.caption('The conversion z test gives p = 0.377. AOV and per-order margins are conditional on ordering. Before fixed excludes shared store charges.')
-with bonus:
+@st.fragment
+def bonus_panel():
     h=json.loads((assets/'bonus_halo.json').read_text())
     st.subheader('Did the waiver lift daytime orders?')
     for title,m in [('Day orders / assignment',h['itt']['daytime']),('Day net GMV / assignment',h['itt']['net']),('Adopter difference in differences',h['observational']['change'])]:
@@ -156,7 +160,10 @@ with bonus:
     st.download_button('Download daily forecast',fc.to_csv(index=False),'forecast.csv')
 
 
-# The model can choose a complete approved SELECT. No model-supplied SQL fragments execute.
+with bonus:
+    bonus_panel()
+
+# Only approved identifiers can enter the SELECT statement.
 dims={'city':'city','week':'wk','hour':'hr','band':'band','group':'arm'}
 formulas={'orders':'sum(n)','margin':'sum(cm)/sum(n)','net gmv':'sum(net)','aov':'sum(gross)/sum(n)','on time':'100*sum(timely)/sum(n)','refund rate':'100*sum(gross-net)/sum(gross)'}
 def sql_for(key):
@@ -212,7 +219,8 @@ def answer(key):
         'on time':100*s.timely/s.n,'refund rate':100*(s.gross-s.net)/s.gross}[metric]
     return sql,s[['result']].reset_index().sort_values(['result',col],ascending=[order=='ASC',True])
 
-with ask:
+@st.fragment
+def chat_panel():
     st.subheader('Ask the data')
     st.caption('Sidebar filters apply. Use the sidebar for specific cities, weeks and experiment arms. SQL uses the filtered aggregate view named selected.')
     if browser:st.caption('Browser mode uses local aggregate templates and shows the equivalent DuckDB SQL.')
@@ -236,3 +244,6 @@ with ask:
         except ValueError as err:st.warning(str(err))
 
 
+
+with ask:
+    chat_panel()
