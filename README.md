@@ -8,6 +8,10 @@ End the blanket waiver. Keep selective paid service and test a tiered fee. Night
 
 ## Explore
 
+Choose a metric on Overview, then click a city bar and a week on the trend chart. Store performance follows your city, week and day or night selection. Use the dropdowns for keyboard access. Pick a store to see its weekly contribution, export the filtered rows or clear the focus. The sidebar controls all six headline cards.
+
+In Unit economics, switch the city heatmap between margin, orders, basket size and on-time delivery. Experiment shows weekly lift with a 95% confidence band.
+
 Launch was week 9. Select Night to see 29,343 orders and 85.72% repeat. Choose All weeks to reconcile 316,981 deliveries. Store comparisons use the selected bands, calendar rows show whole shifts and the 24-hour curve keeps the full clock. The experiment and bonus analysis retain their study populations to avoid post-treatment selection.
 
 The public link runs Streamlit in the browser via stlite on GitHub Pages. First launch downloads Python. The public version reads aggregate snapshots exported from DuckDB and uses matching local calculations for chat, displaying equivalent SQL. No individual records or keys are deployed.
@@ -30,6 +34,7 @@ python src/bonus_analysis.py
 python src/dashboard_data.py
 python report.py
 python src/test_dashboard.py
+python src/test_explorer.py
 python src/final_checks.py
 streamlit run dashboard/app.py
 ```

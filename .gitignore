@@ -14,3 +14,5 @@ data/processed/
 .streamlit/secrets.toml
 .env
 !report/charts/night_demand_forecast.png
+/THREAT-MODEL.md
+/AUDIT.md

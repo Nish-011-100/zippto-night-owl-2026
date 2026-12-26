@@ -11,7 +11,7 @@ dbfile=base/'data/processed/zippto.duckdb'
 native=dbfile.exists() and not browser
 assets=base if browser else base/('data/processed' if native else 'report')
 teal='#00796D'
-navy='#294A72'
+navy='#8474DC'
 red='#CA5439'
 
 @st.cache_data
@@ -35,11 +35,162 @@ def totals(df,keys):
     t['On time %']=100*t.timely/t.n
     return t.drop(columns=['gross','cm','timely']).rename(columns={'n':'Orders','net':'Net GMV'}).round(2)
 
+# Static styles only. Leave Streamlit's native color scheme and keyboard focus intact.
+st.html("""<style>
+[data-testid="stMainBlockContainer"],.main .block-container {max-width:1460px;padding:3.8rem clamp(1rem,3vw,3.5rem) 4rem}
+[data-testid="stSidebarUserContent"]{padding-top:0}
+[data-testid="stSidebar"] h2{font-size:1.32rem;letter-spacing:-.03em}
+[data-testid="stMetric"]{padding:.8rem 1rem;border:1px solid rgba(128,151,174,.27);
+    background:rgba(122,144,175,.055);border-radius:12px}
+[data-testid="stMetricValue"]{font-size:clamp(1.25rem,2vw,1.9rem);font-weight:650;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+[data-testid="stMetricLabel"] p{font-size:.84rem;font-weight:500}
+[data-testid="stTabs"] [role="tablist"]{gap:1.4rem;overflow-x:auto}
+[data-testid="stTabs"] [role="tab"] p{font-size:.96rem;font-weight:600}
+[data-testid="stTabs"] [aria-selected="true"] p{color:#149e94}
+[data-baseweb="tab-highlight"]{background:#149e94}
+[data-testid="stMain"] h1{font-size:2rem;letter-spacing:-.04em;padding:.2rem 0 .3rem}
+[data-testid="stMain"] h4{padding:.25rem 0;letter-spacing:-.02em}
+[data-testid="stMain"] [data-testid="stVerticalBlock"]{gap:.8rem}
+[data-testid="stDecoration"]{background:linear-gradient(90deg,#159c93 0 55%,#8B78E6 55% 100%)}
+@media(max-width:760px){
+ [data-testid="stTabs"] [role="tablist"]{gap:.85rem}
+ [data-testid="stMetric"]{padding:.6rem .75rem}
+ [data-testid="stMain"] [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) {gap:.5rem;flex-wrap:wrap}
+ [data-testid="stMain"] [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) >div {flex:1 1 145px;min-width:0}
+}
+</style>""")
+
+# Chart events and keyboard controls drive the same aggregate detail view.
+METRICS={'Contribution / order':'CM per order','Orders':'Orders','Net GMV':'Net GMV',
+         'Average order value':'AOV','On-time rate':'On time %'}
+
+def rupees(amount):
+    return f"{'−' if amount<0 else ''}₹{abs(amount):,.2f}"
+
+def apply_point(key,field,target,choices):
+    selected=st.session_state.get(key,{}).get('selection',{}).get('focus',[])
+    if selected:
+        item=selected[0].get(field)
+        value=f'Week {item}' if field=='Week' else item
+        if value in choices:
+            st.session_state[target]=value
+            if selected[0].get('band') in ('Night','Day'):
+                st.session_state['focus_band']=selected[0]['band']
+
+def comparison(frame,field,metric,target,choices):
+    horizontal=field=='City'
+    chart_key='explore_'+field
+    pos='y' if horizontal else 'x'
+    val='x' if horizontal else 'y'
+    scale={'domain':['Day','Night'],'range':['#169C93','#8B78E6']}
+    category={'field':field,'type':'ordinal','axis':{'title':None,'labelAngle':0,'labelFontSize':12}}
+    if horizontal:
+        category['sort']={'field':metric,'op':'min','order':'ascending'}
+    else:
+        category['axis']['labelExpr']="'W' + datum.label"
+    encoded={pos:category,val:{'field':metric,'type':'quantitative',
+        'axis':{'title':None,'format':',.2s' if metric in ['Orders','Net GMV'] else ',.1f','tickCount':5},
+        'scale':{'zero':True},'stack':None},
+        'color':{'field':'band','type':'nominal','scale':scale,
+                 'legend':{'title':None,'orient':'top','direction':'horizontal','symbolType':'circle'}},
+        'tooltip':[{'field':field,'type':'ordinal'},{'field':'band','title':'Band'},
+            *[{'field':s,'type':'quantitative','format':',.0f' if s=='Orders' else ',.2f'}
+              for s in ['Orders','CM per order','Net GMV','AOV','On time %']]]}
+    bars=horizontal or metric=='Orders' or frame[field].nunique()==1
+    if bars:
+        encoded[pos+'Offset']={'field':'band','type':'nominal'}
+    mark=({'type':'bar','cornerRadius':3,'cursor':'pointer'} if bars else
+          {'type':'line','strokeWidth':3,'point':{'filled':True,'size':85,'cursor':'pointer'}})
+    spec={'height':202,'mark':mark,'encoding':encoded,
+          'params':[{'name':'focus','select':{'type':'point','fields':[field,'band'],'toggle':False,'clear':False}}]}
+    st.vega_lite_chart(frame,spec,key=chart_key,use_container_width=True,
+        on_select=lambda:apply_point(chart_key,field,target,choices))
+
+def clear_focus():
+    for name,value in [('focus_city','All cities'),('focus_week','All weeks'),('focus_store','All stores'),('focus_band','Both bands')]:
+        st.session_state[name]=value
+
+@st.fragment
+def explorer():
+    city_options=['All cities']+sorted(view.city.unique())
+    week_options=['All weeks']+[f'Week {i}' for i in sorted(view.wk.unique())]
+    band_options=sorted(view.band.unique())
+    if len(band_options)>1:
+        band_options.insert(0,'Both bands')
+    for name,options in [('focus_city',city_options),('focus_week',week_options),('focus_band',band_options)]:
+        if st.session_state.get(name) not in options:
+            st.session_state[name]=options[0]
+    with st.container(border=True):
+        title,picker=st.columns([1.5,1])
+        title.markdown('#### Compare day and night' if view.band.nunique()>1 else '#### Compare cities and weeks')
+        picker_label='Chart metric'
+        metric=METRICS[picker.selectbox(picker_label,list(METRICS),label_visibility='collapsed')]
+        st.caption('Click a city bar to update the weekly chart. Select a week to explore stores. The cards above follow the sidebar.')
+        a,b=st.columns(2)
+        with a:
+            st.markdown('**By city**')
+            comparison(totals(view,['city','band']).rename(columns={'city':'City'}),'City',metric,'focus_city',city_options)
+        with b:
+            area=st.session_state['focus_city']
+            weekly=view if area=='All cities' else view[view.city==area]
+            st.markdown(f'**By study week**  ·  {area}')
+            comparison(totals(weekly,['wk','band']).rename(columns={'wk':'Week'}),'Week',metric,'focus_week',week_options)
+    with st.container(border=True):
+        st.markdown('#### Store performance')
+        a,b,c,store_col=st.columns(4)
+        city=a.selectbox('Focus city',city_options,key='focus_city')
+        week=b.selectbox('Focus week',week_options,key='focus_week')
+        focus_band=c.selectbox('Time of day',band_options,key='focus_band')
+        slice_=view
+        stores=subset(load('stores'))
+        if city!='All cities':
+            slice_=slice_[slice_.city==city]
+            stores=stores[stores.city==city]
+        if week!='All weeks':
+            wk=int(week.split()[1])
+            slice_=slice_[slice_.wk==wk]
+            stores=stores[stores.wk==wk]
+        if focus_band!='Both bands':
+            slice_=slice_[slice_.band==focus_band]
+        stores=stores[stores.band.isin(slice_.band.unique())]
+        ids=['All stores']+sorted(stores.store_id.unique())
+        if st.session_state.get('focus_store') not in ids:
+            st.session_state['focus_store']=ids[0]
+        store=store_col.selectbox('Store',ids,key='focus_store')
+        if store!='All stores':
+            stores=stores[stores.store_id==store]
+        if band=='Specific hours':
+            st.caption('Store totals cover the full day or night bands containing your hours. City and weekly charts use the exact hours.')
+        if stores.empty:
+            st.info('No stores for this combination. Clear the focus or select a different week.')
+        else:
+            count=stores.n.sum()
+            st.markdown(f'**{store}**  ·  {count:,} orders  ·  **{rupees(stores.cm.sum()/count)}** per order  ·  {rupees(stores.cm.sum())} contribution')
+            keys=['store_id','band'] if store=='All stores' else ['wk','band']
+            table=stores.groupby(keys,as_index=False)[['cm','n']].sum()
+            table['CM / order (₹)']=table.cm/table.n
+            table=table.rename(columns={'wk':'Week','band':'Band','store_id':'Store','n':'Orders','cm':'Total CM (₹)'})
+            if store=='All stores':
+                table=table.sort_values('CM / order (₹)')
+            elif table.Week.nunique()>1:
+                st.caption('Weekly contribution per order at the selected store, in INR')
+                st.vega_lite_chart(table,{'height':155,'mark':{'type':'line','point':True,'tooltip':True},
+                    'encoding':{'x':{'field':'Week','type':'ordinal','axis':{'labelAngle':0}},
+                    'y':{'field':'CM / order (₹)','type':'quantitative'},
+                    'color':{'field':'Band','type':'nominal','scale':{'domain':['Day','Night'],'range':['#169C93','#8B78E6']}}}},
+                    use_container_width=True)
+            st.dataframe(table.round(2),hide_index=True,use_container_width=True,height=min(318,38+35*len(table)))
+            st.download_button('Export store results',table.round(2).to_csv(index=False),'night-owl-stores.csv','text/csv')
+        st.button('Clear focus',on_click=clear_focus,key='clear_detail')
+    with st.expander('Weekly totals and city ranking'):
+        st.dataframe(totals(view,['wk']).rename(columns={'wk':'Week'}),hide_index=True,use_container_width=True)
+        st.dataframe(totals(view,['city']).sort_values('Net GMV',ascending=False),hide_index=True,use_container_width=True)
+
 d=load('metrics')
 cities=sorted(d.city.unique())
 with st.sidebar:
-    st.title('Zippto  /  Night Owl')
-    st.caption('03 AUG – 22 NOV 2026  ·  IST')
+    st.header('Zippto  /  Filters')
+    st.caption('03 AUG – 22 NOV 2026   ·   IST')
     market=st.multiselect('Cities',cities,placeholder='All cities') or cities
     period=st.radio('Period',['Post-launch','Pre-launch','All weeks'])
     lo,hi={'Post-launch':(9,16),'Pre-launch':(1,8),'All weeks':(1,16)}[period]
@@ -49,15 +200,18 @@ with st.sidebar:
     if hours is None:hours=st.multiselect('IST hour starting at',list(range(24)),default=[0])
     group=st.selectbox('Experiment group',['All','Free delivery','Control'])
     arms=['free_delivery','control'] if group=='All' else [group.lower().replace(' ','_')]
-    st.caption('Launch is week 9. Night runs from midnight through 03:59. The randomized test and forecasts retain their original study populations.')
+    st.caption('Night covers 00:00–03:59 IST. Week 9 marks launch. The experiment and forecast use their full study populations.')
     st.markdown('[Read the report](https://nish-011-100.github.io/zippto-night-owl-2026/report/Zippto_Night_Owl_Report.pdf)')
 def subset(df):
     return df[df.city.isin(market)&df.arm.isin(arms)&df.wk.between(lo,hi)]
 selection=subset(d)
 view=selection[selection.hr.isin(hours)]
-st.caption('DELIVERY ECONOMICS    /    INR    •    WEEKS '+str(lo)+'–'+str(hi))
 st.title('Night Owl')
-overview,unit,test,bonus,ask=st.tabs(['Overview','Unit economics','Experiment','Bonus','Ask the data'])
+start=pd.Timestamp('2026-08-03')+pd.Timedelta(weeks=lo-1)
+end=start+pd.Timedelta(days=7*(hi-lo+1)-1)
+scope='All cities' if len(market)==len(cities) else ', '.join(market)
+st.caption(f'{start:%d %b} – {end:%d %b %Y}   ·   {scope}   ·   {band}   ·   {group if group!="All" else "Both groups"}   ·   INR')
+overview,unit,test,bonus,ask=st.tabs(['Overview','Unit economics','Experiment','Forecast & halo','Ask the data'])
 with overview:
     if view.empty:st.info('No deliveries in this selection. Try a different hour or period.')
     else:
@@ -66,17 +220,18 @@ with overview:
         mask=sum(1<<h for h in hours if h<4)
         r=rep[rep.city.isin(market)&rep.arm.isin(arms)&(rep.lo==max(9,lo))&(rep.hi==hi)&(rep['mask']==mask)]
         buyers=r.buyers.sum()
-        vals=[('Delivered orders',f'{v.n:,.0f}'),('Net GMV',f'{v.net:,.2f}'),('AOV',f'{v.gross/v.n:,.2f}'),
-              ('CM / order',f'{v.cm/v.n:,.2f}'),('Night repeat',f'{100*r.repeaters.sum()/buyers:.2f}%' if buyers else '—'),
+        summaries=[]
+        for name,g in view.groupby('band',sort=False):
+            margin=g.cm.sum()/g.n.sum()
+            summaries.append(f"**{name}**  {rupees(margin)} per order  ({g.n.sum():,} deliveries)")
+        st.markdown('   ·   '.join(summaries))
+        vals=[('Delivered orders',f'{v.n:,.0f}'),('Net GMV (₹)',f'{v.net:,.2f}'),('Avg. order value (₹)',f'{v.gross/v.n:,.2f}'),
+              ('Contribution / order (₹)',f'{v.cm/v.n:,.2f}'),('Night repeat',f'{100*r.repeaters.sum()/buyers:.2f}%' if buyers else '—'),
               ('On time',f'{100*v.timely/v.n:.2f}%')]
         for i in [0,3]:
             for col,(label,val) in zip(st.columns(3),vals[i:i+3]):col.metric(label,val)
-        st.caption('Repeat counts buyers with two or more night deliveries in the selected window. A dash means there were no eligible buyers.')
-        a,b=st.columns(2)
-        trend=totals(view,['wk']).rename(columns={'wk':'Week'})
-        with a:chart(trend,'Week','Orders')
-        with b:chart(trend,'Week','CM per order',navy,'line' if len(trend)>1 else 'bar')
-        st.dataframe(totals(view,['city']).sort_values('Net GMV',ascending=False),hide_index=True,use_container_width=True)
+        st.caption(f'{r.repeaters.sum():,.0f} of {buyers:,} night buyers ordered at least twice in this selection.' if buyers else 'Night repeat requires at least one night buyer.')
+        explorer()
 @st.fragment
 def cost_panel():
     st.subheader('From basket to contribution')
@@ -98,10 +253,21 @@ def cost_panel():
               'y':{'field':'End','type':'quantitative','title':'INR'},'y2':{'field':'Start'},
               'color':{'condition':{'test':'datum.Change < 0','value':red},'value':teal}}},use_container_width=True)
     if not view.empty:st.dataframe(totals(view,['city','band']),hide_index=True,use_container_width=True)
-    st.markdown('**24-hour contribution curve**')
-    st.caption('Full clock for selected cities, weeks and arms. Hours 04 and 05 have no orders.')
+    st.markdown('#### Hourly performance')
+    st.caption('Full clock for selected cities, weeks and arms. Hours 04 and 05 have no orders. Hover a cell for city-level metrics.')
     curve=totals(selection,['hr']).set_index('hr').reindex(range(24)).rename_axis('Hour').reset_index()
     chart(curve,'Hour','CM per order',navy,'line')
+    display=st.radio('City heatmap',['CM per order','Orders','AOV','On time %'],horizontal=True)
+    heat=totals(selection,['city','hr']).rename(columns={'hr':'Hour','city':'City'})
+    st.vega_lite_chart(heat,{'height':max(65,36*len(market)),
+        'mark':{'type':'rect','cornerRadius':3,'tooltip':True},
+        'encoding':{'x':{'field':'Hour','type':'ordinal','scale':{'domain':list(range(24)),'paddingInner':.08},
+                         'axis':{'labelAngle':0,'labelOverlap':True,'title':'Hour (IST)'}},
+                    'y':{'field':'City','type':'ordinal','title':None,'scale':{'paddingInner':.09}},
+                    'color':{'field':display,'type':'quantitative','legend':{'orient':'bottom'},
+                        'scale':({'domainMid':0,'range':['#CB5638','#F4EACD','#008778']}
+                                 if display=='CM per order' and heat[display].min()<0 else {'scheme':'tealblues'})}}},
+        use_container_width=True)
     location=st.selectbox('Drill into a city',['All selected']+list(market))
     stores=subset(load('stores'))
     stores=stores[stores.band.isin(view.band.unique())]
@@ -131,7 +297,18 @@ with test:
     w=pd.DataFrame(e['weekly'])
     w['Launch week']=range(1,9)
     w['Lift %']=w.lift_pct.round(2)
-    chart(w,'Launch week','Lift %')
+    w['Low']=w.lift_ci.str[0]
+    w['High']=w.lift_ci.str[1]
+    st.vega_lite_chart(w,{'height':235,'encoding':{
+        'x':{'field':'Launch week','type':'ordinal','axis':{'labelAngle':0}},
+        'tooltip':[{'field':k,'type':'quantitative','format':'.2f' if k!='Launch week' else 'd'}
+                   for k in ['Launch week','Lift %','Low','High']]},
+        'layer':[{'mark':{'type':'area','color':'#8B78E6','opacity':.23},
+                  'encoding':{'y':{'field':'Low','type':'quantitative','title':'Lift (%)'},'y2':{'field':'High'}}},
+                 {'mark':{'type':'rule','strokeDash':[5,4],'color':'#8997AC'},'encoding':{'y':{'datum':0}}},
+                 {'mark':{'type':'line','point':True,'color':'#8B78E6','strokeWidth':3},
+                  'encoding':{'y':{'field':'Lift %','type':'quantitative'}}}]},use_container_width=True)
+    st.caption('Shading shows the weekly 95% confidence interval. The dashed line marks zero lift.')
     st.dataframe(pd.DataFrame([dict(metric=m['metric'],control=m['control'],free=m['free'],change=m['delta'],CI=interval(m['delta_ci']),p=f"{m['welch_p']:.3g}") for m in e['effects']]),hide_index=True,use_container_width=True)
     st.caption('The conversion z test gives p = 0.377. AOV and per-order margins are conditional on ordering. Before fixed excludes shared store charges.')
 @st.fragment

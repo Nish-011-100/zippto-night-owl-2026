@@ -5,8 +5,8 @@ def check():
     print([m.value for m in t.metric[:6]])
 check()
 assert [m.value for m in t.metric[:6]]==['173,726','95,121,024.41','558.37','77.13','85.72%','68.90%']
-for button in range(4):
-    t.button[button].click().run()
+for prompt in ['Which city has the lowest night margin?','Compare day and night AOV','Rank net GMV by city','Show on-time % by week']:
+    next(b for b in t.button if b.label==prompt).click().run()
     check()
     assert t.code and t.code[0].value.startswith('SELECT')
 t.text_input[0].input('DROP TABLE post').run()
@@ -22,7 +22,7 @@ t.sidebar.selectbox[0].select('Specific hours').run()
 t.sidebar.multiselect[1].set_value([4,5]).run()
 check()
 t.sidebar.selectbox[0].select('All hours').run()
-t.radio[0].set_value('All weeks').run()
+t.sidebar.radio[0].set_value('All weeks').run()
 check()
 assert t.metric[0].value=='316,981'
 t.sidebar.multiselect[0].set_value(['Mumbai','Hyderabad']).run()
