@@ -12,6 +12,11 @@ def summary():
     return ' '.join(m.value for m in app.markdown)
 
 assert '₹21.52' in summary() and '₹97.17' in summary()
+assert '−₹23.82' in summary() and '−₹18.96' in summary()
+assert '₹96.60' in summary() and '₹97.97' in summary()
+app.toggle[0].set_value(True).run()
+assert not app.exception and app.metric[0].value=='173,726'
+app.toggle[0].set_value(False).run()
 choose('Focus city','Hyderabad')
 choose('Time of day','Night')
 assert '5,061 orders' in summary() and '₹52.14' in summary()
@@ -23,6 +28,9 @@ choose('Focus city','Hyderabad')
 choose('Focus week','Week 9')
 choose('Store','SHYD00')
 assert '81 orders' in summary() and '₹43.55' in summary()
+choose('Focus week','All weeks')
+assert any('Weekly contribution per order' in c.value for c in app.caption)
+choose('Focus week','Week 9')
 choose('Chart metric','On-time rate')
 assert '81 orders' in summary()
 assert app.metric[0].value=='13,589'

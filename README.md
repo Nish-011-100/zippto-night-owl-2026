@@ -8,7 +8,7 @@ End the blanket waiver. Keep selective paid service and test a tiered fee. Night
 
 ## Explore
 
-Choose a metric on Overview, then click a city bar and a week on the trend chart. Store performance follows your city, week and day or night selection. Use the dropdowns for keyboard access. Pick a store to see its weekly contribution, export the filtered rows or clear the focus. The sidebar controls all six headline cards.
+Choose a metric on Overview, then click a city dot and a week on the trend chart. Each chart initially uses its own data range to show small changes. Turn on the shared scale to compare day and night levels directly. Store performance follows your city, week and band selection. Use the dropdowns for keyboard access. Pick a store to see its weekly contribution, export the filtered rows or clear the focus. The sidebar controls all six headline cards.
 
 In Unit economics, switch the city heatmap between margin, orders, basket size and on-time delivery. Experiment shows weekly lift with a 95% confidence band.
 

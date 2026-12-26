@@ -77,34 +77,56 @@ def apply_point(key,field,target,choices):
             if selected[0].get('band') in ('Night','Day'):
                 st.session_state['focus_band']=selected[0]['band']
 
-def comparison(frame,field,metric,target,choices):
-    horizontal=field=='City'
-    chart_key='explore_'+field
-    pos='y' if horizontal else 'x'
-    val='x' if horizontal else 'y'
-    scale={'domain':['Day','Night'],'range':['#169C93','#8B78E6']}
-    category={'field':field,'type':'ordinal','axis':{'title':None,'labelAngle':0,'labelFontSize':12}}
-    if horizontal:
-        category['sort']={'field':metric,'op':'min','order':'ascending'}
-    else:
-        category['axis']['labelExpr']="'W' + datum.label"
-    encoded={pos:category,val:{'field':metric,'type':'quantitative',
-        'axis':{'title':None,'format':',.2s' if metric in ['Orders','Net GMV'] else ',.1f','tickCount':5},
-        'scale':{'zero':True},'stack':None},
-        'color':{'field':'band','type':'nominal','scale':scale,
-                 'legend':{'title':None,'orient':'top','direction':'horizontal','symbolType':'circle'}},
-        'tooltip':[{'field':field,'type':'ordinal'},{'field':'band','title':'Band'},
-            *[{'field':s,'type':'quantitative','format':',.0f' if s=='Orders' else ',.2f'}
-              for s in ['Orders','CM per order','Net GMV','AOV','On time %']]]}
-    bars=horizontal or metric=='Orders' or frame[field].nunique()==1
-    if bars:
-        encoded[pos+'Offset']={'field':'band','type':'nominal'}
-    mark=({'type':'bar','cornerRadius':3,'cursor':'pointer'} if bars else
-          {'type':'line','strokeWidth':3,'point':{'filled':True,'size':85,'cursor':'pointer'}})
-    spec={'height':202,'mark':mark,'encoding':encoded,
-          'params':[{'name':'focus','select':{'type':'point','fields':[field,'band'],'toggle':False,'clear':False}}]}
-    st.vega_lite_chart(frame,spec,key=chart_key,use_container_width=True,
-        on_select=lambda:apply_point(chart_key,field,target,choices))
+def metric_text(value,metric):
+    if metric=='Orders':
+        return f'{value:,.0f}'
+    if metric=='On time %':
+        return f'{value:.2f}%'
+    return rupees(value)
+
+def plot_domain(values,shared):
+    low,high=values.min(),values.max()
+    if shared:
+        low,high=min(0,low),max(0,high)
+    padding=(high-low)*.16 if high>low else max(1,abs(low)*.03)
+    return [float(low-padding),float(high+padding)]
+
+def comparison(frame,field,metric,target,choices,shared):
+    city=field=='City'
+    for period,color in [('Night','#9983EC'),('Day','#19A79A')]:
+        points=frame[frame.band==period].sort_values(field).copy()
+        if points.empty:
+            continue
+        values=points[metric]
+        domain=plot_domain(frame[metric] if shared else values,shared)
+        low,high=[metric_text(n,metric) for n in (values.min(),values.max())]
+        span=f'{low} to {high}' if low!=high else low
+        st.markdown(f'**{period}**  ·  {span}')
+        points['Label']=[metric_text(v,metric) for v in values]
+        chart_key=f'explore_{field}_{period}'
+        number={'field':metric,'type':'quantitative','scale':{'domain':domain,'nice':False,'zero':False},
+                'axis':{'title':None,'tickCount':4,'format':'.3~s' if metric in ['Orders','Net GMV'] else ',.2~f',
+                        'labelOverlap':True,'gridOpacity':.22}}
+        category={'field':field,'type':'ordinal','axis':{'title':None,'labelAngle':0,'labelFontSize':12}}
+        if not city:
+            category['axis']['labelExpr']="'W' + datum.label"
+        encoded={'y' if city else 'x':category,'x' if city else 'y':number,
+            'tooltip':[{'field':field,'type':'ordinal'},{'field':'band','title':'Band'},
+                *[{'field':s,'type':'quantitative','format':',.0f' if s=='Orders' else ',.2f'}
+                  for s in ['Orders','CM per order','Net GMV','AOV','On time %']]]}
+        if city:
+            # Put exact amounts in the axis labels so they never overlap selectable dots.
+            expr='datum.label'
+            for name,label in zip(points.City,points.Label):
+                expr=f'datum.label === {json.dumps(name)} ? {json.dumps(name+"   "+label)} : ({expr})'
+            category['axis'].update(labelExpr=expr,labelLimit=168,grid=True,gridOpacity=.24)
+        point={'type':'point','filled':True,'opacity':1,'size':120,'color':color,'cursor':'pointer'}
+        mark=point if city or len(points)==1 else {'type':'line','strokeWidth':2.8,'color':color,
+                                                  'point':{'filled':True,'size':95,'cursor':'pointer'}}
+        spec={'height':148,'encoding':encoded,'mark':mark,
+              'params':[{'name':'focus','select':{'type':'point','fields':[field,'band'],'toggle':False,'clear':False}}]}
+        st.vega_lite_chart(points,spec,key=chart_key,use_container_width=True,
+            on_select=lambda key=chart_key:apply_point(key,field,target,choices))
 
 def clear_focus():
     for name,value in [('focus_city','All cities'),('focus_week','All weeks'),('focus_store','All stores'),('focus_band','Both bands')]:
@@ -125,16 +147,17 @@ def explorer():
         title.markdown('#### Compare day and night' if view.band.nunique()>1 else '#### Compare cities and weeks')
         picker_label='Chart metric'
         metric=METRICS[picker.selectbox(picker_label,list(METRICS),label_visibility='collapsed')]
-        st.caption('Click a city bar to update the weekly chart. Select a week to explore stores. The cards above follow the sidebar.')
+        shared=st.toggle('Use a shared scale for day and night',value=False)
+        st.caption(('Each pair uses the same scale including zero.' if shared else 'Each chart zooms to its own range. Compare the numbers for absolute differences.')+' Select a city dot, then a week to explore stores.')
         a,b=st.columns(2)
         with a:
             st.markdown('**By city**')
-            comparison(totals(view,['city','band']).rename(columns={'city':'City'}),'City',metric,'focus_city',city_options)
+            comparison(totals(view,['city','band']).rename(columns={'city':'City'}),'City',metric,'focus_city',city_options,shared)
         with b:
             area=st.session_state['focus_city']
             weekly=view if area=='All cities' else view[view.city==area]
             st.markdown(f'**By study week**  ·  {area}')
-            comparison(totals(weekly,['wk','band']).rename(columns={'wk':'Week'}),'Week',metric,'focus_week',week_options)
+            comparison(totals(weekly,['wk','band']).rename(columns={'wk':'Week'}),'Week',metric,'focus_week',week_options,shared)
     with st.container(border=True):
         st.markdown('#### Store performance')
         a,b,c,store_col=st.columns(4)
@@ -173,12 +196,16 @@ def explorer():
             if store=='All stores':
                 table=table.sort_values('CM / order (₹)')
             elif table.Week.nunique()>1:
-                st.caption('Weekly contribution per order at the selected store, in INR')
-                st.vega_lite_chart(table,{'height':155,'mark':{'type':'line','point':True,'tooltip':True},
-                    'encoding':{'x':{'field':'Week','type':'ordinal','axis':{'labelAngle':0}},
-                    'y':{'field':'CM / order (₹)','type':'quantitative'},
-                    'color':{'field':'Band','type':'nominal','scale':{'domain':['Day','Night'],'range':['#169C93','#8B78E6']}}}},
-                    use_container_width=True)
+                st.caption('Weekly contribution per order at the selected store, in INR. The scale switch above applies here too.')
+                for period,series in table.groupby('Band'):
+                    values=series['CM / order (₹)']
+                    limits=plot_domain(table['CM / order (₹)'] if shared else values,shared)
+                    st.markdown(f'**{period}**  ·  {rupees(values.min())} to {rupees(values.max())}')
+                    st.vega_lite_chart(series,{'height':140,'mark':{'type':'line','point':True,'tooltip':True,
+                        'color':'#19A79A' if period=='Day' else '#9983EC'},
+                        'encoding':{'x':{'field':'Week','type':'ordinal','axis':{'labelAngle':0}},
+                        'y':{'field':'CM / order (₹)','type':'quantitative','scale':{'domain':limits,'zero':False,'nice':False}}}},
+                        use_container_width=True)
             st.dataframe(table.round(2),hide_index=True,use_container_width=True,height=min(318,38+35*len(table)))
             st.download_button('Export store results',table.round(2).to_csv(index=False),'night-owl-stores.csv','text/csv')
         st.button('Clear focus',on_click=clear_focus,key='clear_detail')
